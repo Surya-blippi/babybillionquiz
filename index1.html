@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Video Quiz – Vertical Container (Refined UI/UX)</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg-color: #0d0d12;
+    --reel-bg: #000;
+    --primary-text: #ffffff;
+    --dim-text: #a0a0b0;
+    --accent-glow: rgba(255, 255, 255, 0.8);
+    --progress-bg: rgba(255, 255, 255, 0.15);
+    --button-bg: rgba(255, 255, 255, 0.1);
+    --button-border: rgba(255, 255, 255, 0.25);
+    --correct-color: #00ff8c;
+    --wrong-color: #ff3b30;
+    --ui-transition: all 300ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+  html { color-scheme: dark; }
+  html, body { height:100%; }
+  body {
+    margin:0; font-family:'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial;
+    background: radial-gradient(circle at 50% 50%, #1a1a22, var(--bg-color));
+    color: var(--primary-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Page */
+  .app{
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:24px 16px;
+  }
+
+  /* Vertical "phone" container */
+  .reel{
+    position:relative;
+    width:clamp(280px, 46vw, 420px);
+    aspect-ratio:9 / 16;
+    border-radius:24px; overflow:hidden; background:var(--reel-bg);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,0.05) inset;
+    touch-action:manipulation;
+    display: flex;
+  }
+
+  /* Two stacked players with cross-fade */
+  .reel video{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    object-fit:cover; /* 'cover' is often more immersive for 9:16 */
+    object-position:center;
+    opacity:0; transition:opacity 250ms linear; background:var(--reel-bg);
+    user-select:none;
+  }
+  .reel video.visible{ opacity:1; }
+
+  /* Progress */
+  .progress{ position:absolute; left:12px; right:12px; top:12px; height:4px; background:var(--progress-bg); border-radius:4px; overflow:hidden; z-index: 10;}
+  .progress .bar{
+    width:0%; height:100%; background:var(--accent-glow);
+    box-shadow: 0 0 8px var(--accent-glow);
+    transition: width 500ms ease-out;
+  }
+
+  /* Start Gate & HUD */
+  .gate{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 50%, transparent 40%, #000000a1 75%);
+    transition: var(--ui-transition);
+    z-index: 5;
+  }
+  .gate.hidden { opacity: 0; pointer-events: none; }
+
+  .hud{
+    position:absolute; left:50%; top:24px; transform: translateX(-50%);
+    display:flex; justify-content:center; align-items:center;
+    background: var(--button-bg);
+    border: 1px solid var(--button-border);
+    backdrop-filter: blur(12px);
+    border-radius: 20px; padding: 6px 14px 6px 10px;
+    z-index: 10;
+    opacity: 0; pointer-events: none;
+    transition: var(--ui-transition);
+  }
+  .hud.visible { opacity: 1; }
+
+  .spinner{
+    width:16px; height:16px; border-radius:50%;
+    border:2px solid rgba(255,255,255,0.2);
+    border-top-color:var(--primary-text);
+    margin-right:10px;
+    animation:spin .9s linear infinite;
+    transition: var(--ui-transition);
+  }
+  .spinner.hidden { visibility: hidden; width: 0; margin-right: 0; opacity: 0; }
+  @keyframes spin{ to{ transform:rotate(360deg) } }
+
+  .msg{ font-size:14px; color: var(--dim-text); }
+  .bootMsg { color: var(--wrong-color); font-size: 14px; margin-top: 16px; }
+
+  .startBtn {
+    background: radial-gradient(circle, #444 0%, #222 100%);
+    border: none;
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.1) inset;
+    transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+    animation: pulse 2.5s infinite;
+  }
+  .startBtn:hover { transform: scale(1.05); box-shadow: 0 12px 30px rgba(0,0,0,0.6); animation-play-state: paused; }
+  .startBtn:active { transform: scale(0.98); }
+  .startBtn svg { width: 32px; height: 32px; transform: translateX(2px); fill: white; }
+
+  @keyframes pulse {
+    0% { transform: scale(0.98); box-shadow: 0 8px 25px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.1) inset; }
+    50% { transform: scale(1.02); box-shadow: 0 12px 35px rgba(0,0,0,0.6), 0 0 0 2px rgba(255,255,255,0.1) inset; }
+    100% { transform: scale(0.98); box-shadow: 0 8px 25px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.1) inset; }
+  }
+
+
+  /* TRANSLUCENT ANSWER BUTTONS */
+  .options{
+    position:absolute; left:0; right:0; bottom:20px; z-index: 5;
+    display:flex; gap:12px; padding:0 14px; justify-content:space-between;
+    opacity: 0; transform: translateY(20px); pointer-events:none;
+    transition: opacity 400ms ease-out, transform 400ms ease-out;
+  }
+  .options.visible { opacity:1; transform:translateY(0); pointer-events:auto; }
+
+  .opt{
+    flex:1 1 0; height:64px;
+    border:none; border-radius:18px;
+    background:var(--button-bg);
+    border:1px solid var(--button-border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    cursor:pointer; position:relative; overflow:hidden;
+    transition: var(--ui-transition);
+  }
+  .opt:hover{ transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,.5); border-color: rgba(255,255,255,0.5); }
+  .opt:active{ transform:scale(0.98) translateY(-2px); }
+  .opt[disabled]{ opacity:.55; cursor:not-allowed; transform: none; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .opt[disabled].dim { opacity: 0.3; }
+
+  /* Feedback states for buttons */
+  .opt.correct {
+    background: rgba(0, 255, 140, 0.15);
+    border-color: var(--correct-color);
+    box-shadow: 0 0 20px rgba(0, 255, 140, 0.5);
+  }
+  .opt.wrong {
+    background: rgba(255, 59, 48, 0.15);
+    border-color: var(--wrong-color);
+    box-shadow: 0 0 20px rgba(255, 59, 48, 0.5);
+  }
+
+  .opt .label{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:600; font-size:17px; letter-spacing:.2px;
+    color: var(--primary-text); text-shadow:0 1px 3px rgba(0,0,0,.5);
+    pointer-events:none;
+    transition: var(--ui-transition);
+  }
+  /* Feedback Icons */
+  .opt.correct .label::after,
+  .opt.wrong .label::after {
+    content: ''; display: inline-block;
+    width: 20px; height: 20px; margin-left: 10px;
+    background-size: contain; background-repeat: no-repeat;
+    animation: pop-in 300ms ease-out;
+  }
+  .opt.correct .label::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300ff8c'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z'/%3E%3C/svg%3E"); }
+  .opt.wrong .label::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff3b30'%3E%3Cpath d='M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'/%3E%3C/svg%3E"); }
+  @keyframes pop-in { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+</style>
+
+<link rel="preload" as="video" href="media/question.mp4">
+<link rel="preload" as="video" href="media/correct.mp4">
+<link rel="preload" as="video" href="media/wrong.mp4">
+</head>
+<body>
+  <div class="app">
+    <div class="reel" id="reel">
+      <video id="vidA" playsinline webkit-playsinline preload="metadata" crossorigin="anonymous"></video>
+      <video id="vidB" playsinline webkit-playsinline preload="metadata" crossorigin="anonymous"></video>
+
+      <div class="progress"><div class="bar" id="bar"></div></div>
+
+      <div class="gate" id="gate">
+        <button id="startBtn" class="startBtn" aria-label="Start Quiz">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+        </button>
+        <span id="bootMsg" class="bootMsg"></span>
+      </div>
+
+      <div class="hud" id="hud">
+        <div id="spinner" class="spinner" aria-hidden="true"></div>
+        <span id="status" class="msg">Loading…</span>
+      </div>
+
+      <div class="options" id="options" role="group" aria-label="Choose the answer">
+        <button id="optLeft"  class="opt" aria-label="Hot option">
+          <span class="label">Hot</span><span class="sr-only">Left</span>
+        </button>
+        <button id="optRight" class="opt" aria-label="Cold option">
+          <span class="label">Cold</span><span class="sr-only">Right</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+/*** ============== YOUR ASSETS ============== ***/
+const FILES = {
+  topic:   'media/topic.mp4',
+  question:'media/question.mp4',
+  correct: 'media/correct.mp4',
+  wrong:   'media/wrong.mp4',
+};
+// Which side is correct? (set true/false as needed)
+const OPTIONS = {
+  left:  { el: document.getElementById('optLeft'), isCorrect: true  }, // "Hot"
+  right: { el: document.getElementById('optRight'), isCorrect: false }  // "Cold"
+};
+/*** ========================================= ***/
+
+/* Elements */
+const gate = document.getElementById('gate');
+const startBtn = document.getElementById('startBtn');
+const bootMsg = document.getElementById('bootMsg');
+const hud = document.getElementById('hud');
+const spinner = document.getElementById('spinner');
+const statusEl = document.getElementById('status');
+const options = document.getElementById('options');
+const bar = document.getElementById('bar');
+const vidA = document.getElementById('vidA');
+const vidB = document.getElementById('vidB');
+
+/* HUD helpers */
+function setStatus(txt, spin=true){
+  hud.classList.add('visible');
+  statusEl.textContent=txt;
+  spinner.classList.toggle('hidden', !spin);
+}
+function clearStatus(){ hud.classList.remove('visible'); }
+
+/* Preload helpers */
+function whenReadyToPlay(el, timeoutMs=2500){
+  return new Promise((resolve)=>{
+    let done=false;
+    const finish=()=>{ if(!done){ done=true; cleanup(); resolve(); } };
+    const cleanup=()=>{
+      el.removeEventListener('canplaythrough', finish);
+      el.removeEventListener('canplay', finish);
+      el.removeEventListener('loadeddata', finish);
+    };
+    el.addEventListener('canplaythrough', finish, { once:true });
+    el.addEventListener('canplay', finish, { once:true });
+    el.addEventListener('loadeddata', finish, { once:true });
+    setTimeout(finish, timeoutMs);
+  });
+}
+async function preloadToBlobURL(url){
+  const res = await fetch(url, { cache:'force-cache' });
+  if(!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+async function warmCache(url){
+  try { await fetch(url, { cache:'force-cache', headers:{ Range:'bytes=0-' }}); } catch {}
+}
+function freeVideo(el){
+  try{
+    const old = el.currentSrc || el.src;
+    el.pause(); el.removeAttribute('src'); el.load();
+    if(old && old.startsWith('blob:')) setTimeout(()=>URL.revokeObjectURL(old), 250);
+  }catch{}
+}
+
+/* Two-player crossfade */
+class CrossfadePlayer {
+  constructor(a,b){ this.active=a; this.back=b; this.active.classList.add('visible'); this.active.muted=true; this.back.muted=true; }
+  setMuted(m){ this.active.muted=m; this.back.muted=m; }
+  async playNow(src){ this.active.src=src; this.active.currentTime=0; this.active.preload='auto'; this.active.load(); await whenReadyToPlay(this.active); await this.active.play(); }
+  async prepareNext(src){ this.back.src=src; this.back.currentTime=0; this.back.preload='auto'; this.back.load(); await whenReadyToPlay(this.back); }
+  async crossfadePlay(){
+    await this.back.play();
+    const flip=()=>{ this.back.classList.add('visible'); this.active.classList.remove('visible'); };
+    if('requestVideoFrameCallback' in this.back){ this.back.requestVideoFrameCallback(()=>flip()); } else { setTimeout(flip,0); }
+    await new Promise(r=>setTimeout(r,220));
+    freeVideo(this.active);
+    const t=this.active; this.active=this.back; this.back=t;
+  }
+}
+
+const player = new CrossfadePlayer(vidA, vidB);
+
+/* Network-aware video preloading */
+const conn = navigator.connection || {};
+let USE_BLOBS = !conn.saveData && (['4g','wifi'].includes(conn.effectiveType||'') || (conn.downlink||0) >= 5);
+const sameOrigin = url => new URL(url, location.href).origin === location.origin;
+async function resolvePlayableURL(url){
+  if(USE_BLOBS && sameOrigin(url)){
+    try { return await preloadToBlobURL(url); }
+    catch(e){ console.warn('Blob preload failed; falling back to direct:', url, e); USE_BLOBS=false; await warmCache(url); return url; }
+  }
+  await warmCache(url).catch(()=>{});
+  return url;
+}
+
+/* Progress bar */
+const steps = ['topic','question','answer'];
+let step = 0;
+function bump(){ step = Math.min(step+1, steps.length); bar.style.width = (step/steps.length*100)+'%'; }
+
+/* Start flow */
+const urls = { topic:null, question:null, correct:null, wrong:null };
+let pCorrect=null, pWrong=null;
+
+startBtn.addEventListener('click', onStart, { once:true });
+
+async function onStart(){
+  gate.classList.add('hidden');
+  setStatus('Preparing…');
+  player.setMuted(false);
+
+  try{
+    urls.topic    = await resolvePlayableURL(FILES.topic);
+    urls.question = await resolvePlayableURL(FILES.question);
+
+    setStatus('Playing topic…', false);
+    bump();
+    await player.playNow(urls.topic);
+
+    setStatus('Preparing question…');
+    await player.prepareNext(urls.question);
+
+    player.active.addEventListener('ended', async () => {
+      clearStatus();
+      await player.crossfadePlay();
+      bump();
+      options.classList.add('visible'); // Animate buttons in
+
+      pCorrect = resolvePlayableURL(FILES.correct).then(u => (urls.correct=u));
+      pWrong   = resolvePlayableURL(FILES.wrong).then(u => (urls.wrong=u));
+    }, { once:true });
+
+    // Button handlers
+    OPTIONS.left.el.onclick = () => onChoice(OPTIONS.left);
+    OPTIONS.right.el.onclick = () => onChoice(OPTIONS.right);
+
+  } catch(err){
+    console.error(err);
+    bootMsg.textContent='Load failed. Check media paths.';
+    gate.classList.remove('hidden');
+    startBtn.ariaLabel = 'Retry';
+  }
+}
+
+async function onChoice(chosenOption){
+  // Disable further taps & provide instant visual feedback
+  OPTIONS.left.el.disabled = OPTIONS.right.el.disabled = true;
+  const otherOption = chosenOption === OPTIONS.left ? OPTIONS.right : OPTIONS.left;
+  otherOption.el.classList.add('dim');
+  chosenOption.el.classList.add(chosenOption.isCorrect ? 'correct' : 'wrong');
+
+  // Hide buttons after a short delay to show feedback
+  setTimeout(() => options.classList.remove('visible'), 1200);
+
+  setStatus('Loading answer…');
+
+  if(chosenOption.isCorrect){
+    if(pCorrect) await pCorrect;
+    await player.prepareNext(urls.correct);
+  } else {
+    if(pWrong) await pWrong;
+    await player.prepareNext(urls.wrong);
+  }
+  clearStatus();
+  await player.crossfadePlay();
+  bump();
+}
+</script>
+</body>
+</html>
